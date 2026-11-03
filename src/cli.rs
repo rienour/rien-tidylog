@@ -62,14 +62,18 @@ trait Parse {
         Self: Sized;
 }
 
+pub enum DispatchResult {
+    AddResult,
+}
+
 impl Command {
-    fn dispatch(self) -> Result<(), CliError> {
+    fn dispatch(self) -> Result<DispatchResult, CliError> {
         match self {
             Command::Add { args } => {
                 let new_entry = entry::Entry::new(args.description);
 
                 storage::append_entry(&new_entry).map_err(|_| CliError::FailedDispatch)?;
-                Ok(())
+                Ok(DispatchResult::AddResult)
             }
         }
     }
@@ -87,7 +91,7 @@ fn parse(input: &mut impl Iterator<Item = OsString>) -> Result<Command, CliError
     }
 }
 
-pub fn process_cli_request() -> Result<(), CliError> {
+pub fn process_cli_request() -> Result<DispatchResult, CliError> {
     let mut arguments = env::args_os().skip(1);
     let command = parse(&mut arguments)?;
 

@@ -3,5 +3,8 @@ mod entry;
 mod storage;
 
 fn main() {
-    cli::process_cli_request().unwrap();
+    match cli::process_cli_request() {
+        Ok(cli::DispatchResult::AddResult) => println!("Added successfully"),
+        Err(err) => eprintln!("{err}"),
+    }
 }
