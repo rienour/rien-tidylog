@@ -10,6 +10,14 @@ use crate::entry::Entry;
 // TODO: Move to environment variable or argument?
 const LOG_FILE_NAME: &str = "/tmp/test.txt";
 
+fn file_header_line() -> String {
+    format!(
+        "{} {}",
+        env!("CARGO_PKG_NAME"),
+        env!("CARGO_PKG_VERSION_MAJOR"),
+    )
+}
+
 #[derive(Debug)]
 pub enum StorageError {
     FileError(std::io::Error),
@@ -40,13 +48,8 @@ pub fn append_entry(entry: &Entry) -> Result<(), StorageError> {
         .open(LOG_FILE_NAME)
     {
         Ok(mut created_file) => {
-            writeln!(
-                created_file,
-                "{} {}",
-                env!("CARGO_PKG_NAME"),
-                env!("CARGO_PKG_VERSION_MAJOR"),
-            )
-            .map_err(|err| StorageError::FileError(err))?;
+            writeln!(created_file, "{}", file_header_line())
+                .map_err(|err| StorageError::FileError(err))?;
             created_file
         }
         Err(err) if err.kind() == ErrorKind::AlreadyExists => OpenOptions::new()
