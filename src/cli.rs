@@ -35,6 +35,7 @@ impl Display for CliError {
 
 enum Command {
     Add { args: AddArgs },
+    List,
 }
 
 struct AddArgs {
@@ -64,6 +65,7 @@ trait Parse {
 
 pub enum DispatchResult {
     AddResult,
+    ListResult,
 }
 
 impl Command {
@@ -74,6 +76,15 @@ impl Command {
 
                 storage::append_entry(&new_entry).map_err(|_| CliError::FailedDispatch)?;
                 Ok(DispatchResult::AddResult)
+            }
+            Command::List => {
+                storage::list_entries()
+                    .map_err(|_| CliError::FailedDispatch)?
+                    .iter()
+                    // TODO: Investigate options for more dynamic write outputs?
+                    .for_each(|item| println!("{:?}", item));
+
+                Ok(DispatchResult::ListResult)
             }
         }
     }
@@ -87,6 +98,7 @@ fn parse(input: &mut impl Iterator<Item = OsString>) -> Result<Command, CliError
         "add" => Ok(Command::Add {
             args: AddArgs::parse(input.collect())?,
         }),
+        "list" => Ok(Command::List),
         input => Err(CliError::InvalidCommand(input.to_string())),
     }
 }

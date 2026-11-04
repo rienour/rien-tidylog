@@ -1,8 +1,8 @@
 use std::{
     error::Error,
     fmt::Display,
-    fs::OpenOptions,
-    io::{ErrorKind, Write},
+    fs::{File, OpenOptions},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
 };
 
 use crate::entry::Entry;
@@ -21,6 +21,9 @@ fn file_header_line() -> String {
 #[derive(Debug)]
 pub enum StorageError {
     FileError(std::io::Error),
+    FileReadError(std::io::Error),
+    EmptyFile,
+    VersionMismatch(String),
 }
 
 impl Error for StorageError {}
@@ -29,6 +32,11 @@ impl Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             StorageError::FileError(value) => write!(f, "{value}"),
+            StorageError::FileReadError(value) => write!(f, "{value}"),
+            StorageError::EmptyFile => write!(f, "Log file is empty"),
+            StorageError::VersionMismatch(version) => {
+                write!(f, "Incompatible Log File version: {version}")
+            }
         }
     }
 }
@@ -62,4 +70,34 @@ pub fn append_entry(entry: &Entry) -> Result<(), StorageError> {
     };
 
     writeln!(file, "{}", entry.description()).map_err(|err| StorageError::FileError(err))
+}
+
+/// Gets the list of items present in the log
+///
+/// A log file will attempt to be opened and read. The contents of the file will be read to print
+/// out the list of log lines in the file.
+///
+/// # Errors
+///
+/// - File related errors for opening are wrapped in [`StorageError::FileError`]
+/// - File Read related errors are wrapped in [`StorageError::FileReadError`]
+/// - Reading an empty log file returns a [`StorageError::EmptyFile`]
+/// - If the header is an incompatible version of the package [`StorageError::VersionMismatch`]
+pub fn list_entries() -> Result<Vec<String>, StorageError> {
+    let file = File::open(LOG_FILE_NAME).map_err(StorageError::FileError)?;
+
+    let mut log_line_buffer = BufReader::new(file).lines();
+
+    let header = log_line_buffer
+        .next()
+        .ok_or(StorageError::EmptyFile)?
+        .map_err(StorageError::FileReadError)?;
+
+    if header != file_header_line() {
+        return Err(StorageError::VersionMismatch(header.to_string()));
+    }
+
+    Ok(log_line_buffer
+        .collect::<Result<Vec<String>, _>>()
+        .map_err(StorageError::FileReadError)?)
 }
