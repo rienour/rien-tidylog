@@ -82,7 +82,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn creates_with_valid_subscription() {
+    fn creates_with_valid_description() {
         for input in [
             "Test Entry Description",
             "Hello world!",
