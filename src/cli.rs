@@ -72,7 +72,7 @@ impl Command {
     fn dispatch(self) -> Result<DispatchResult, CliError> {
         match self {
             Command::Add { args } => {
-                let new_entry = entry::Entry::new(args.description);
+                let new_entry = entry::NewEntry::new(args.description);
 
                 storage::append_entry(&new_entry).map_err(|_| CliError::FailedDispatch)?;
                 Ok(DispatchResult::AddResult)

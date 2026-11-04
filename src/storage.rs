@@ -5,7 +5,7 @@ use std::{
     io::{BufRead, BufReader, ErrorKind, Read, Write},
 };
 
-use crate::entry::Entry;
+use crate::entry::NewEntry;
 
 // TODO: Move to environment variable or argument?
 const LOG_FILE_NAME: &str = "/tmp/test.txt";
@@ -49,7 +49,7 @@ impl Display for StorageError {
 /// # Errors
 ///
 /// - Wraps all file related errors in [`StorageError::FileError`] for now
-pub fn append_entry(entry: &Entry) -> Result<(), StorageError> {
+pub fn append_entry(entry: &NewEntry) -> Result<(), StorageError> {
     let mut file = match OpenOptions::new()
         .create_new(true)
         .append(true)

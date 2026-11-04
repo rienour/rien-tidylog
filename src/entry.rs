@@ -1,12 +1,12 @@
 use std::{error::Error, fmt::Display};
 
-/// Information on an entry within the log system
+/// Information to create a new entry within the log system
 #[derive(Debug, Clone, Eq, PartialEq)]
-pub struct Entry {
+pub struct NewEntry {
     description: Description,
 }
 
-impl Entry {
+impl NewEntry {
     /// Create a new Entry from an already-validated [`Description`]
     pub fn new(description: Description) -> Self {
         Self { description }
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn exposes_provided_description() {
         let desc = Description::new("Test Description").unwrap();
-        let entry = Entry::new(desc.clone());
+        let entry = NewEntry::new(desc.clone());
 
         assert_eq!(entry.description(), &desc);
     }
