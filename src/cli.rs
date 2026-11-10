@@ -1,6 +1,6 @@
 use std::{env, error::Error, ffi::OsString, fmt::Display};
 
-use crate::{entry, storage};
+use crate::{models::entry, storage};
 
 // TODO: Update errors from other types to pass original error with source
 #[derive(Debug)]

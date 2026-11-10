@@ -5,7 +5,7 @@ use std::{
     io::{BufRead, BufReader, ErrorKind, Write},
 };
 
-use crate::entry::NewEntry;
+use crate::models::entry::NewEntry;
 
 // TODO: Move to environment variable or argument?
 const LOG_FILE_NAME: &str = "/tmp/test.txt";
