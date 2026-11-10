@@ -77,6 +77,14 @@ impl Display for Description {
     }
 }
 
+impl TryFrom<&str> for Description {
+    type Error = DescriptionError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        Description::new(value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +121,44 @@ mod tests {
         ] {
             assert_eq!(
                 Description::new(input),
+                Err(DescriptionError::ControlCharacter(expected_report)),
+                "Expected error, received value for input, expected reported {expected_report}: {input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn try_from_creates_with_valid_description() {
+        for input in [
+            "Test Entry Description",
+            "Hello world!",
+            "\n\tTest     with whitespace \n\n\n",
+        ] {
+            let desc_input = Description::try_from(input).unwrap();
+
+            assert_eq!(desc_input.as_str(), input.trim(), "input: {input:?}");
+        }
+    }
+
+    #[test]
+    fn try_from_fails_when_empty_or_whitespace_only() {
+        for input in ["\n\t  \n\t  \t", "", "   "] {
+            assert_eq!(
+                Description::try_from(input),
+                Err(DescriptionError::Empty),
+                "Expected error, received value for input: {input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn try_from_fails_when_there_are_control_characters() {
+        for (input, expected_report) in [
+            ("\n\tTest  \n\tDescription  \t", '\n'),
+            ("Test\tDescription", '\t'),
+        ] {
+            assert_eq!(
+                Description::try_from(input),
                 Err(DescriptionError::ControlCharacter(expected_report)),
                 "Expected error, received value for input, expected reported {expected_report}: {input:?}"
             );
