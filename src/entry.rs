@@ -89,13 +89,20 @@ impl TryFrom<&str> for Description {
 mod tests {
     use super::*;
 
+    const VALID_TEST_STRING: &[&str; 3] = &[
+        "Test Entry Description",
+        "Hello world!",
+        "\n\tTest     with whitespace \n\n\n",
+    ];
+    const WHITESPACE_ONLY_STRINGS: &[&str; 3] = &["\n\t  \n\t  \t", "", "   "];
+    const CONTROL_CHARACTER_STRINGS: &[(&str, char)] = &[
+        ("\n\tTest  \n\tDescription  \t", '\n'),
+        ("Test\tDescription", '\t'),
+    ];
+
     #[test]
     fn creates_with_valid_description() {
-        for input in [
-            "Test Entry Description",
-            "Hello world!",
-            "\n\tTest     with whitespace \n\n\n",
-        ] {
+        for input in VALID_TEST_STRING {
             let desc_input = Description::new(input).unwrap();
 
             assert_eq!(desc_input.as_str(), input.trim(), "input: {input:?}");
@@ -104,7 +111,7 @@ mod tests {
 
     #[test]
     fn fails_when_empty_or_whitespace_only() {
-        for input in ["\n\t  \n\t  \t", "", "   "] {
+        for input in WHITESPACE_ONLY_STRINGS {
             assert_eq!(
                 Description::new(input),
                 Err(DescriptionError::Empty),
@@ -115,13 +122,10 @@ mod tests {
 
     #[test]
     fn fails_when_there_are_control_characters() {
-        for (input, expected_report) in [
-            ("\n\tTest  \n\tDescription  \t", '\n'),
-            ("Test\tDescription", '\t'),
-        ] {
+        for (input, expected_report) in CONTROL_CHARACTER_STRINGS {
             assert_eq!(
-                Description::new(input),
-                Err(DescriptionError::ControlCharacter(expected_report)),
+                Description::new(*input),
+                Err(DescriptionError::ControlCharacter(*expected_report)),
                 "Expected error, received value for input, expected reported {expected_report}: {input:?}"
             );
         }
@@ -129,12 +133,8 @@ mod tests {
 
     #[test]
     fn try_from_creates_with_valid_description() {
-        for input in [
-            "Test Entry Description",
-            "Hello world!",
-            "\n\tTest     with whitespace \n\n\n",
-        ] {
-            let desc_input = Description::try_from(input).unwrap();
+        for input in VALID_TEST_STRING {
+            let desc_input = Description::try_from(*input).unwrap();
 
             assert_eq!(desc_input.as_str(), input.trim(), "input: {input:?}");
         }
@@ -142,9 +142,9 @@ mod tests {
 
     #[test]
     fn try_from_fails_when_empty_or_whitespace_only() {
-        for input in ["\n\t  \n\t  \t", "", "   "] {
+        for input in WHITESPACE_ONLY_STRINGS {
             assert_eq!(
-                Description::try_from(input),
+                Description::try_from(*input),
                 Err(DescriptionError::Empty),
                 "Expected error, received value for input: {input:?}"
             );
@@ -153,13 +153,10 @@ mod tests {
 
     #[test]
     fn try_from_fails_when_there_are_control_characters() {
-        for (input, expected_report) in [
-            ("\n\tTest  \n\tDescription  \t", '\n'),
-            ("Test\tDescription", '\t'),
-        ] {
+        for (input, expected_report) in CONTROL_CHARACTER_STRINGS {
             assert_eq!(
-                Description::try_from(input),
-                Err(DescriptionError::ControlCharacter(expected_report)),
+                Description::try_from(*input),
+                Err(DescriptionError::ControlCharacter(*expected_report)),
                 "Expected error, received value for input, expected reported {expected_report}: {input:?}"
             );
         }
