@@ -1,6 +1,9 @@
 use std::{env, error::Error, ffi::OsString, fmt::Display};
 
-use crate::{models::entry, storage};
+use crate::{
+    models::{description, entry},
+    storage,
+};
 
 // TODO: Update errors from other types to pass original error with source
 #[derive(Debug)]
@@ -39,7 +42,7 @@ enum Command {
 }
 
 struct AddArgs {
-    description: entry::Description,
+    description: description::Description,
 }
 
 impl Parse for AddArgs {
@@ -50,7 +53,7 @@ impl Parse for AddArgs {
 
         let formatted_argument = argument.to_str().ok_or(CliError::MalformedCommandArgs)?;
 
-        let description = entry::Description::new(formatted_argument)
+        let description = description::Description::new(formatted_argument)
             .map_err(|_| CliError::MalformedCommandArgs)?;
 
         Ok(Self { description })
