@@ -5,7 +5,7 @@ use std::{
     io::{BufRead, BufReader, ErrorKind, Write},
 };
 
-use crate::models::entry::NewEntry;
+use crate::models::{entry::NewEntry, timestamp::Timestamp};
 
 // TODO: Move to environment variable or argument?
 const LOG_FILE_NAME: &str = "/tmp/test.txt";
@@ -69,7 +69,8 @@ pub fn append_entry(entry: &NewEntry) -> Result<(), StorageError> {
         }
     };
 
-    writeln!(file, "{}", entry.description()).map_err(|err| StorageError::FileError(err))
+    writeln!(file, "{}\t{}", Timestamp::new(), entry.description())
+        .map_err(|err| StorageError::FileError(err))
 }
 
 /// Gets the list of items present in the log

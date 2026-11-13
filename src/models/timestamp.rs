@@ -20,6 +20,12 @@ impl Timestamp {
     }
 }
 
+impl Display for Timestamp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(self.0.to_string().as_str())
+    }
+}
+
 #[derive(Debug)]
 pub enum TimestampError {
     ParsingError(ParseIntError),
