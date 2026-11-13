@@ -7,7 +7,7 @@ pub struct NewEntry {
 }
 
 impl NewEntry {
-    /// Create a new Entry from an already-validated [`Description`]
+    /// Create a new Entry from an already-validated [`description::Description`]
     pub fn new(description: description::Description) -> Self {
         Self { description }
     }

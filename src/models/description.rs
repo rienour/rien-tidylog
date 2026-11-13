@@ -27,7 +27,7 @@ impl Display for DescriptionError {
 }
 
 impl Description {
-    /// Takes a string to attempt creating a verified [`Description`] from it.
+    /// Takes a string to attempt creating a verified [`crate::models::description::Description`] from it.
     ///
     /// # Errors
     ///
