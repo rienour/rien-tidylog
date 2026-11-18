@@ -1,5 +1,6 @@
 use std::{error::Error, fmt::Display, num::ParseIntError, time::SystemTime};
 
+#[derive(Debug)]
 pub struct Timestamp(u128);
 
 impl Timestamp {
