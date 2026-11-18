@@ -85,7 +85,7 @@ impl Command {
                     .map_err(|_| CliError::FailedDispatch)?
                     .iter()
                     // TODO: Investigate options for more dynamic write outputs?
-                    .for_each(|item| println!("{}", item));
+                    .for_each(|item| println!("{item}"));
 
                 Ok(DispatchResult::ListResult)
             }

@@ -5,7 +5,7 @@ use std::{
     io::{BufRead, BufReader, ErrorKind, Write},
 };
 
-use crate::models::{entry::NewEntry, timestamp::Timestamp};
+use crate::models::{entry, timestamp::Timestamp};
 
 // TODO: Move to environment variable or argument?
 const LOG_FILE_NAME: &str = "/tmp/test.txt";
@@ -24,6 +24,8 @@ pub enum StorageError {
     FileReadError(std::io::Error),
     EmptyFile,
     VersionMismatch(String),
+    // TODO: Update utilization of error to add more meta data to aid with debugging
+    ParseLineError,
 }
 
 impl Error for StorageError {}
@@ -37,6 +39,7 @@ impl Display for StorageError {
             StorageError::VersionMismatch(version) => {
                 write!(f, "Incompatible Log File version: {version}")
             }
+            StorageError::ParseLineError => write!(f, "Unable to parse a line in the file"),
         }
     }
 }
@@ -49,7 +52,7 @@ impl Display for StorageError {
 /// # Errors
 ///
 /// - Wraps all file related errors in [`StorageError::FileError`] for now
-pub fn append_entry(entry: &NewEntry) -> Result<(), StorageError> {
+pub fn append_entry(entry: &entry::NewEntry) -> Result<(), StorageError> {
     let mut file = match OpenOptions::new()
         .create_new(true)
         .append(true)
@@ -83,8 +86,10 @@ pub fn append_entry(entry: &NewEntry) -> Result<(), StorageError> {
 /// - File related errors for opening are wrapped in [`StorageError::FileError`]
 /// - File Read related errors are wrapped in [`StorageError::FileReadError`]
 /// - Reading an empty log file returns a [`StorageError::EmptyFile`]
+/// - Unable to parse one of the lines in the file returns a [`StorageError::ParseLineError`] (empty
+/// line, failure to meet invariant logic)
 /// - If the header is an incompatible version of the package [`StorageError::VersionMismatch`]
-pub fn list_entries() -> Result<Vec<String>, StorageError> {
+pub fn list_entries() -> Result<Vec<entry::Entry>, StorageError> {
     let file = File::open(LOG_FILE_NAME).map_err(StorageError::FileError)?;
 
     let mut log_line_buffer = BufReader::new(file).lines();
@@ -99,6 +104,12 @@ pub fn list_entries() -> Result<Vec<String>, StorageError> {
     }
 
     Ok(log_line_buffer
-        .collect::<Result<Vec<String>, _>>()
-        .map_err(StorageError::FileReadError)?)
+        .into_iter()
+        .map(|item| {
+            item.map_err(|_| StorageError::ParseLineError)
+                .and_then(|test| {
+                    entry::Entry::try_from(test).map_err(|_| StorageError::ParseLineError)
+                })
+        })
+        .collect::<Result<Vec<entry::Entry>, _>>()?)
 }
