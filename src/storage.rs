@@ -44,6 +44,42 @@ impl Display for StorageError {
     }
 }
 
+/// Handles checking what the next entry should be in the storage file
+///
+/// The log file will attempt to be opened to read the content to find the last line. The last line
+/// in the file will then be processed to find the information from the entry. If the file exists,
+/// but has no entries, then the first ID will be returned.
+///
+/// # Errors
+///
+/// - Failing to open a file that isn't a non-existent file results in [`StorageError::FileError`]
+/// - Failing to find a line in the file results in [`StorageError::ParseLineError`]
+/// - Failing to parse the last line in the file to a valid entry results in
+/// [`StorageError::ParseLineError`]
+fn get_next_id() -> Result<u32, StorageError> {
+    let file = match File::open(LOG_FILE_NAME) {
+        Ok(file) => file,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(err) => {
+            return Err(StorageError::FileError(err));
+        }
+    };
+    let last_line = BufReader::new(file)
+        .lines()
+        .last()
+        .ok_or(StorageError::ParseLineError)?
+        .map_err(|err| StorageError::FileError(err))?;
+
+    if last_line == file_header_line() {
+        return Ok(0);
+    }
+
+    Ok(entry::Entry::try_from(last_line)
+        .map_err(|_| StorageError::ParseLineError)?
+        .id()
+        + 1)
+}
+
 /// Handles adding an entry to the log with the relevant information
 ///
 /// A log file will be opened, or created and the header added if it doesn't exist, to handle
@@ -72,8 +108,14 @@ pub fn append_entry(entry: &entry::NewEntry) -> Result<(), StorageError> {
         }
     };
 
-    writeln!(file, "{}\t{}", Timestamp::new(), entry.description())
-        .map_err(|err| StorageError::FileError(err))
+    writeln!(
+        file,
+        "{}\t{}\t{}",
+        get_next_id().unwrap(),
+        Timestamp::new(),
+        entry.description()
+    )
+    .map_err(|err| StorageError::FileError(err))
 }
 
 /// Gets the list of items present in the log

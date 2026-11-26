@@ -24,8 +24,15 @@ impl NewEntry {
 /// Information on a pre-existing entry within the log system
 #[derive(Debug)]
 pub struct Entry {
+    id: u32,
     timestamp: timestamp::Timestamp,
     description: description::Description,
+}
+
+impl Entry {
+    pub fn id(self) -> u32 {
+        self.id
+    }
 }
 
 impl TryFrom<String> for Entry {
@@ -50,6 +57,11 @@ impl TryFrom<String> for Entry {
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let mut split_value = value.split("\t");
 
+        let id = split_value.next().ok_or(EntryError::MissingId)?;
+        if id.is_empty() {
+            return Err(EntryError::MissingId);
+        }
+
         let timestamp = split_value.next().ok_or(EntryError::MissingTimestamp)?;
         if timestamp.is_empty() {
             return Err(EntryError::MissingTimestamp);
@@ -60,12 +72,14 @@ impl TryFrom<String> for Entry {
             return Err(EntryError::MalformedEntryLine);
         }
 
+        let id: u32 = id.parse().map_err(|_| EntryError::InvalidId)?;
         let timestamp =
             timestamp::Timestamp::try_from(timestamp).map_err(|_| EntryError::InvalidTimestamp)?;
         let description = description::Description::try_from(description)
             .map_err(|_| EntryError::InvalidDescription)?;
 
         Ok(Entry {
+            id,
             timestamp,
             description,
         })
@@ -74,12 +88,18 @@ impl TryFrom<String> for Entry {
 
 impl Display for Entry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}\t{}", &self.timestamp, &self.description)
+        write!(
+            f,
+            "{}\t{}\t{}",
+            &self.id, &self.timestamp, &self.description
+        )
     }
 }
 
 #[derive(Debug, PartialEq)]
 pub enum EntryError {
+    InvalidId,
+    MissingId,
     InvalidTimestamp,
     MissingTimestamp,
     InvalidDescription,
@@ -92,6 +112,8 @@ impl Error for EntryError {}
 impl Display for EntryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            EntryError::InvalidId => f.write_str("Invalid Id"),
+            EntryError::MissingId => f.write_str("Id input missing"),
             EntryError::InvalidTimestamp => f.write_str("Invalid Timestamp"),
             EntryError::MissingTimestamp => f.write_str("Timestamp input missing"),
             EntryError::InvalidDescription => f.write_str("Invalid Description"),
@@ -115,7 +137,7 @@ mod tests {
 
     #[test]
     fn reads_entry_from_valid_string() {
-        let input = String::from("172010292302\tTest Item");
+        let input = String::from("12\t172010292302\tTest Item");
         assert!(
             Entry::try_from(input.to_string()).is_ok(),
             "Expected: {:?} to successful read from string",
@@ -126,12 +148,14 @@ mod tests {
     #[test]
     fn fails_to_read_invalid_entry() {
         let test_cases = [
-            ("", EntryError::MissingTimestamp),
-            ("-1000\tTest Description", EntryError::InvalidTimestamp),
-            ("-10", EntryError::MissingDescription),
-            ("1700000000", EntryError::MissingDescription),
-            ("17000000000\t", EntryError::InvalidDescription),
-            ("17000000000\t\n\n", EntryError::InvalidDescription),
+            ("", EntryError::MissingId),
+            ("-1000\t170000000\tTest Descibing Id", EntryError::InvalidId),
+            ("10", EntryError::MissingTimestamp),
+            ("1\t-1000\tTest Description", EntryError::InvalidTimestamp),
+            ("35\t-10", EntryError::MissingDescription),
+            ("12\t1700000000", EntryError::MissingDescription),
+            ("90\t17000000000\t", EntryError::InvalidDescription),
+            ("91\t17000000000\t\n\n", EntryError::InvalidDescription),
         ];
 
         for (input, expected_err) in test_cases {
