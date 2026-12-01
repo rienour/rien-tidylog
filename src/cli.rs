@@ -1,7 +1,10 @@
 use std::{env, error::Error, ffi::OsString, fmt::Display};
 
 use crate::{
-    models::{description, entry},
+    models::{
+        description::{self, DescriptionError},
+        entry, tag,
+    },
     storage,
 };
 
@@ -43,20 +46,89 @@ enum Command {
 
 struct AddArgs {
     description: description::Description,
+    tags: Vec<tag::Tag>,
+}
+
+struct AddArgsBuilder {
+    description: Option<description::Description>,
+    tags: Vec<tag::Tag>,
+}
+
+impl AddArgsBuilder {
+    /// Creates a new builder for the AddArguments to allow processed without requiring all
+    /// invariants be met at construction time
+    pub fn new() -> Self {
+        AddArgsBuilder {
+            description: None,
+            tags: vec![],
+        }
+    }
+
+    /// Attempts to set the description to a nwe value with the provided input
+    ///
+    /// # Errors
+    /// - When the description is invalid [`description::DescriptionError`]
+    pub fn try_with_description(
+        &mut self,
+        input: impl AsRef<str>,
+    ) -> Result<&Self, DescriptionError> {
+        self.description = Some(description::Description::new(input)?);
+
+        Ok(self)
+    }
+
+    /// Indicates whether the build already has a description value or not.
+    pub fn has_description(&self) -> bool {
+        self.description == Option::None
+    }
+
+    /// Attempts to add a tag value with the provided input.
+    ///
+    /// # Errors
+    /// - When the input for the tag is invalid [`tag::TagError`]
+    pub fn try_add_tag(&mut self, input: impl AsRef<str>) -> Result<&Self, tag::TagError> {
+        self.tags.push(tag::Tag::new(input)?);
+
+        Ok(self)
+    }
+
+    pub fn build(self) -> Result<AddArgs, CliError> {
+        if let Some(desc) = self.description {
+            Ok(AddArgs {
+                description: desc,
+                tags: self.tags,
+            })
+        } else {
+            Err(CliError::InvalidCommandArgs)
+        }
+    }
 }
 
 impl Parse for AddArgs {
     fn parse(input: Vec<OsString>) -> Result<Self, CliError> {
-        let [argument] = input.as_slice() else {
+        if input.is_empty() {
             return Err(CliError::InvalidCommandArgs);
         };
 
-        let formatted_argument = argument.to_str().ok_or(CliError::MalformedCommandArgs)?;
+        let mut args_builder = AddArgsBuilder::new();
+        let mut arg_iter = input.iter();
+        while let Some(arg) = arg_iter.next() {
+            let str_arg = arg.to_str().ok_or(CliError::FailedParse)?;
+            if str_arg == "--tag" {
+                let tag_value = arg_iter.next().ok_or(CliError::FailedParse)?;
+                args_builder
+                    .try_add_tag(tag_value.to_str().ok_or(CliError::FailedParse)?)
+                    .map_err(|_err| CliError::MalformedCommandArgs)?;
+            } else if args_builder.has_description() {
+                return Err(CliError::MalformedCommandArgs);
+            } else {
+                args_builder
+                    .try_with_description(str_arg)
+                    .map_err(|_| CliError::InvalidCommandArgs)?;
+            }
+        }
 
-        let description = description::Description::new(formatted_argument)
-            .map_err(|_| CliError::MalformedCommandArgs)?;
-
-        Ok(Self { description })
+        Ok(args_builder.build()?)
     }
 }
 

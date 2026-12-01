@@ -1,6 +1,6 @@
 use std::{error::Error, fmt::Display};
 
-use crate::models::{description, timestamp};
+use crate::models::{description, tag, timestamp};
 
 /// Information to create a new entry within the log system
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -27,6 +27,7 @@ pub struct Entry {
     id: u32,
     timestamp: timestamp::Timestamp,
     description: description::Description,
+    tags: Vec<tag::Tag>,
 }
 
 impl Entry {
@@ -67,6 +68,9 @@ impl TryFrom<String> for Entry {
             return Err(EntryError::MissingTimestamp);
         }
 
+        // TODO: Update to the proper error
+        let tags = split_value.next().ok_or(EntryError::InvalidId)?;
+
         let description = split_value.next().ok_or(EntryError::MissingDescription)?;
         if split_value.next().is_some() {
             return Err(EntryError::MalformedEntryLine);
@@ -75,12 +79,17 @@ impl TryFrom<String> for Entry {
         let id: u32 = id.parse().map_err(|_| EntryError::InvalidId)?;
         let timestamp =
             timestamp::Timestamp::try_from(timestamp).map_err(|_| EntryError::InvalidTimestamp)?;
+        let tags = tags.split(',').fold(vec![], |accum, item| {
+            accum.push(tag::Tag::try_from(item));
+            return accum;
+        });
         let description = description::Description::try_from(description)
             .map_err(|_| EntryError::InvalidDescription)?;
 
         Ok(Entry {
             id,
             timestamp,
+            tags,
             description,
         })
     }
@@ -90,8 +99,11 @@ impl Display for Entry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}\t{}\t{}",
-            &self.id, &self.timestamp, &self.description
+            "{}\t{}\t{}\t{}",
+            &self.id,
+            &self.timestamp,
+            &self.tags.join(','),
+            &self.description
         )
     }
 }
