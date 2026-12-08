@@ -110,10 +110,16 @@ pub fn append_entry(entry: &entry::NewEntry) -> Result<(), StorageError> {
 
     writeln!(
         file,
-        "{}\t{}\t{}",
+        "{}\t{}\t{}\t{}",
         get_next_id().unwrap(),
         Timestamp::new(),
-        entry.description()
+        entry
+            .tags()
+            .iter()
+            .map(|item| item.to_string())
+            .collect::<Vec<String>>()
+            .join(","),
+        entry.description(),
     )
     .map_err(|err| StorageError::FileError(err))
 }

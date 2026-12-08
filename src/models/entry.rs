@@ -1,23 +1,30 @@
 use std::{error::Error, fmt::Display};
 
-use crate::models::{description, timestamp};
+use crate::models::{description, tag, timestamp};
 
 /// Information to create a new entry within the log system
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct NewEntry {
     description: description::Description,
+    tags: Vec<tag::Tag>,
 }
 
 impl NewEntry {
     /// Create a new Entry from an already-validated [`description::Description`]
-    pub fn new(description: description::Description) -> Self {
-        Self { description }
+    pub fn new(description: description::Description, tags: Vec<tag::Tag>) -> Self {
+        Self { description, tags }
     }
 
     /// Current description value for the entry
     #[must_use]
     pub fn description(&self) -> &description::Description {
         &self.description
+    }
+
+    /// Current tags value for the entry
+    #[must_use]
+    pub fn tags(&self) -> &Vec<tag::Tag> {
+        &self.tags
     }
 }
 
@@ -27,6 +34,7 @@ pub struct Entry {
     id: u32,
     timestamp: timestamp::Timestamp,
     description: description::Description,
+    tags: Vec<tag::Tag>,
 }
 
 impl Entry {
@@ -67,6 +75,9 @@ impl TryFrom<String> for Entry {
             return Err(EntryError::MissingTimestamp);
         }
 
+        // TODO: Update to the proper error
+        let tags = split_value.next().ok_or(EntryError::MissingTag)?;
+
         let description = split_value.next().ok_or(EntryError::MissingDescription)?;
         if split_value.next().is_some() {
             return Err(EntryError::MalformedEntryLine);
@@ -75,12 +86,27 @@ impl TryFrom<String> for Entry {
         let id: u32 = id.parse().map_err(|_| EntryError::InvalidId)?;
         let timestamp =
             timestamp::Timestamp::try_from(timestamp).map_err(|_| EntryError::InvalidTimestamp)?;
+
+        // TODO: Investigate better options (try_fold is an option, but only available on nightly)
+        let processed_tags = if tags.is_empty() {
+            vec![]
+        } else {
+            let mut agg_tags = vec![];
+            for tag in tags.split(',').into_iter() {
+                let new_tag = tag::Tag::try_from(tag).map_err(|_| EntryError::InvalidTag)?;
+                agg_tags.push(new_tag);
+            }
+
+            agg_tags
+        };
+
         let description = description::Description::try_from(description)
             .map_err(|_| EntryError::InvalidDescription)?;
 
         Ok(Entry {
             id,
             timestamp,
+            tags: processed_tags,
             description,
         })
     }
@@ -90,8 +116,16 @@ impl Display for Entry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}\t{}\t{}",
-            &self.id, &self.timestamp, &self.description
+            "{}\t{}\t{}\t{}",
+            &self.id,
+            &self.timestamp,
+            &self
+                .tags
+                .iter()
+                .map(|item| item.to_string())
+                .collect::<Vec<String>>()
+                .join(","),
+            &self.description
         )
     }
 }
@@ -104,6 +138,8 @@ pub enum EntryError {
     MissingTimestamp,
     InvalidDescription,
     MissingDescription,
+    InvalidTag,
+    MissingTag,
     MalformedEntryLine,
 }
 
@@ -118,6 +154,8 @@ impl Display for EntryError {
             EntryError::MissingTimestamp => f.write_str("Timestamp input missing"),
             EntryError::InvalidDescription => f.write_str("Invalid Description"),
             EntryError::MissingDescription => f.write_str("Description input missing"),
+            EntryError::InvalidTag => f.write_str("Invalid Tag"),
+            EntryError::MissingTag => f.write_str("Tag input missing"),
             EntryError::MalformedEntryLine => f.write_str("Entry line malformed"),
         }
     }
@@ -130,14 +168,14 @@ mod tests {
     #[test]
     fn exposes_provided_description() {
         let desc = description::Description::new("Test Description").unwrap();
-        let entry = NewEntry::new(desc.clone());
+        let entry = NewEntry::new(desc.clone(), vec![]);
 
         assert_eq!(entry.description(), &desc);
     }
 
     #[test]
     fn reads_entry_from_valid_string() {
-        let input = String::from("12\t172010292302\tTest Item");
+        let input = String::from("12\t172010292302\t\tTest Item");
         assert!(
             Entry::try_from(input.to_string()).is_ok(),
             "Expected: {:?} to successful read from string",
@@ -149,13 +187,18 @@ mod tests {
     fn fails_to_read_invalid_entry() {
         let test_cases = [
             ("", EntryError::MissingId),
-            ("-1000\t170000000\tTest Descibing Id", EntryError::InvalidId),
+            (
+                "-1000\t170000000\t\tTest Descibing Id",
+                EntryError::InvalidId,
+            ),
             ("10", EntryError::MissingTimestamp),
-            ("1\t-1000\tTest Description", EntryError::InvalidTimestamp),
-            ("35\t-10", EntryError::MissingDescription),
-            ("12\t1700000000", EntryError::MissingDescription),
-            ("90\t17000000000\t", EntryError::InvalidDescription),
-            ("91\t17000000000\t\n\n", EntryError::InvalidDescription),
+            ("1\t-1000\t\tTest Description", EntryError::InvalidTimestamp),
+            ("35\t-10\t", EntryError::MissingDescription),
+            ("12\t1700000000\t", EntryError::MissingDescription),
+            ("90\t17000000000\ttest\t", EntryError::InvalidDescription),
+            ("91\t17000000000\t\t\n\n", EntryError::InvalidDescription),
+            ("90\t17000000000\ttest!\t", EntryError::InvalidTag),
+            ("91\t17000000000", EntryError::MissingTag),
         ];
 
         for (input, expected_err) in test_cases {
