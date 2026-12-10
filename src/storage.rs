@@ -5,7 +5,10 @@ use std::{
     io::{BufRead, BufReader, ErrorKind, Write},
 };
 
-use crate::models::{entry, timestamp::Timestamp};
+use crate::{
+    models::{entry, timestamp::Timestamp},
+    storage::StorageError::FileError,
+};
 
 // TODO: Move to environment variable or argument?
 const LOG_FILE_NAME: &str = "/tmp/test.txt";
@@ -19,27 +22,45 @@ fn file_header_line() -> String {
 }
 
 #[derive(Debug)]
-pub enum StorageError {
-    FileError(std::io::Error),
-    FileReadError(std::io::Error),
-    EmptyFile,
-    VersionMismatch(String),
-    // TODO: Update utilization of error to add more meta data to aid with debugging
-    ParseLineError,
+pub(crate) struct ParseLineError {
+    line_number: usize,
+    context: String,
 }
 
-impl Error for StorageError {}
+#[derive(Debug)]
+pub enum StorageError {
+    FileError(std::io::Error),
+    EmptyFile,
+    VersionMismatch(String),
+    ParseLineError(ParseLineError),
+}
+
+impl Error for StorageError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            FileError(ref err) => Some(err),
+            _ => None,
+        }
+    }
+}
 
 impl Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             StorageError::FileError(value) => write!(f, "{value}"),
-            StorageError::FileReadError(value) => write!(f, "{value}"),
             StorageError::EmptyFile => write!(f, "Log file is empty"),
             StorageError::VersionMismatch(version) => {
                 write!(f, "Incompatible Log File version: {version}")
             }
-            StorageError::ParseLineError => write!(f, "Unable to parse a line in the file"),
+            StorageError::ParseLineError(ParseLineError {
+                line_number,
+                context,
+            }) => {
+                write!(
+                    f,
+                    "Unable to parse a line in the file. See line {line_number}\nContext: {context}"
+                )
+            }
         }
     }
 }
@@ -56,6 +77,8 @@ impl Display for StorageError {
 /// - Failing to find a line in the file results in [`StorageError::ParseLineError`]
 /// - Failing to parse the last line in the file to a valid entry results in
 /// [`StorageError::ParseLineError`]
+/// - Failing to parse the last line when it is the first line returns a
+/// [`StorageError::HeaderParseError`]
 fn get_next_id() -> Result<u32, StorageError> {
     let file = match File::open(LOG_FILE_NAME) {
         Ok(file) => file,
@@ -64,18 +87,23 @@ fn get_next_id() -> Result<u32, StorageError> {
             return Err(StorageError::FileError(err));
         }
     };
-    let last_line = BufReader::new(file)
-        .lines()
-        .last()
-        .ok_or(StorageError::ParseLineError)?
-        .map_err(|err| StorageError::FileError(err))?;
+    let line_buffer = BufReader::new(file).lines().enumerate();
+    let Some((idx, last_line)) = line_buffer.last() else {
+        return Err(StorageError::EmptyFile);
+    };
 
+    let last_line = last_line.map_err(|err| StorageError::FileError(err))?;
     if last_line == file_header_line() {
         return Ok(0);
     }
 
     Ok(entry::Entry::try_from(last_line)
-        .map_err(|_| StorageError::ParseLineError)?
+        .map_err(|err| {
+            StorageError::ParseLineError(ParseLineError {
+                line_number: idx + 1,
+                context: err.to_string(),
+            })
+        })?
         .id()
         + 1)
 }
@@ -145,7 +173,7 @@ pub fn list_entries() -> Result<Vec<entry::Entry>, StorageError> {
     let header = log_line_buffer
         .next()
         .ok_or(StorageError::EmptyFile)?
-        .map_err(StorageError::FileReadError)?;
+        .map_err(StorageError::FileError)?;
 
     if header != file_header_line() {
         return Err(StorageError::VersionMismatch(header.to_string()));
@@ -153,11 +181,22 @@ pub fn list_entries() -> Result<Vec<entry::Entry>, StorageError> {
 
     Ok(log_line_buffer
         .into_iter()
-        .map(|item| {
-            item.map_err(|_| StorageError::ParseLineError)
-                .and_then(|test| {
-                    entry::Entry::try_from(test).map_err(|_| StorageError::ParseLineError)
+        .enumerate()
+        .map(|(idx, item)| {
+            item.map_err(|err| {
+                StorageError::ParseLineError(ParseLineError {
+                    line_number: idx + 1,
+                    context: err.to_string(),
                 })
+            })
+            .and_then(|test| {
+                entry::Entry::try_from(test).map_err(|err| {
+                    StorageError::ParseLineError(ParseLineError {
+                        line_number: idx + 1,
+                        context: err.to_string(),
+                    })
+                })
+            })
         })
         .collect::<Result<Vec<entry::Entry>, _>>()?)
 }

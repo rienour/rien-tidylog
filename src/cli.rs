@@ -8,18 +8,29 @@ use crate::{
     storage,
 };
 
-// TODO: Update errors from other types to pass original error with source
 #[derive(Debug)]
 pub enum CliError {
     MissingCommand,
     MalformedCommandArgs,
-    InvalidCommandArgs,
+    InvalidCommandArgs(String),
     InvalidCommand(String),
-    FailedDispatch,
-    FailedParse,
+    FailedParse(String),
+    StorageError(storage::StorageError),
+    TagError(tag::TagError),
+    DescriptionError(description::DescriptionError),
+    StringConversionFailure(OsString),
 }
 
-impl Error for CliError {}
+impl Error for CliError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &self {
+            CliError::StorageError(err) => Some(err),
+            CliError::TagError(err) => Some(err),
+            CliError::DescriptionError(err) => Some(err),
+            _ => None,
+        }
+    }
+}
 
 impl Display for CliError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -29,12 +40,37 @@ impl Display for CliError {
                 f,
                 "Invalid command provided for the application: {provided}"
             ),
-            CliError::InvalidCommandArgs => f.write_str("Options provided for command invalid"),
-            CliError::MalformedCommandArgs => f.write_str("Options provided for command malformed"),
-            CliError::FailedDispatch => {
-                f.write_str("Failed to dispatch command with provided arguments")
+            CliError::InvalidCommandArgs(msg) => {
+                write!(f, "Options provided for command invalid: {msg}")
             }
-            CliError::FailedParse => f.write_str("Failed to parse command with provided arguments"),
+            CliError::MalformedCommandArgs => f.write_str("Options provided for command malformed"),
+            CliError::FailedParse(msg) => {
+                write!(f, "Failed to parse command with provided arguments: {msg}")
+            }
+            CliError::StorageError(e) => {
+                if e.source().is_some() {
+                    write!(f, "Error: {e}\nCaused by: {}", e.source().unwrap())
+                } else {
+                    write!(f, "Error: {e}")
+                }
+            }
+            CliError::TagError(e) => {
+                if e.source().is_some() {
+                    write!(f, "Error: {e}\nCaused by: {}", e.source().unwrap())
+                } else {
+                    write!(f, "Error: {e}")
+                }
+            }
+            CliError::DescriptionError(e) => {
+                if e.source().is_some() {
+                    write!(f, "Error: {e}\nCaused by: {}", e.source().unwrap())
+                } else {
+                    write!(f, "Error: {e}")
+                }
+            }
+            CliError::StringConversionFailure(e) => {
+                write!(f, "Unable to convert \"{e:?}\" into string")
+            }
         }
     }
 }
@@ -99,7 +135,9 @@ impl AddArgsBuilder {
                 tags: self.tags,
             })
         } else {
-            Err(CliError::InvalidCommandArgs)
+            Err(CliError::InvalidCommandArgs(
+                "Add command attempted to be built without description".to_owned(),
+            ))
         }
     }
 }
@@ -107,24 +145,32 @@ impl AddArgsBuilder {
 impl Parse for AddArgs {
     fn parse(input: Vec<OsString>) -> Result<Self, CliError> {
         if input.is_empty() {
-            return Err(CliError::InvalidCommandArgs);
+            return Err(CliError::InvalidCommandArgs(
+                "Command expected arguments, but none were provided".to_owned(),
+            ));
         };
 
         let mut args_builder = AddArgsBuilder::new();
         let mut arg_iter = input.iter();
         while let Some(arg) = arg_iter.next() {
-            let str_arg = arg.to_str().ok_or(CliError::FailedParse)?;
+            let str_arg = arg.to_str().ok_or(CliError::FailedParse(format!(
+                "Unable to read arg to string: {arg:?}"
+            )))?;
             if str_arg == "--tag" {
-                let tag_value = arg_iter.next().ok_or(CliError::FailedParse)?;
+                let tag_value = arg_iter
+                    .next()
+                    .ok_or(CliError::FailedParse("Missing tag input".to_owned()))?;
                 args_builder
-                    .try_add_tag(tag_value.to_str().ok_or(CliError::FailedParse)?)
-                    .map_err(|_err| CliError::MalformedCommandArgs)?;
+                    .try_add_tag(tag_value.to_str().ok_or(CliError::FailedParse(
+                        "Failed to convert tag to string".to_owned(),
+                    ))?)
+                    .map_err(|err| CliError::TagError(err))?;
             } else if args_builder.has_description() {
                 return Err(CliError::MalformedCommandArgs);
             } else {
                 args_builder
                     .try_with_description(str_arg)
-                    .map_err(|_| CliError::InvalidCommandArgs)?;
+                    .map_err(|err| CliError::DescriptionError(err))?;
             }
         }
 
@@ -149,12 +195,12 @@ impl Command {
             Command::Add { args } => {
                 let new_entry = entry::NewEntry::new(args.description, args.tags);
 
-                storage::append_entry(&new_entry).map_err(|_| CliError::FailedDispatch)?;
+                storage::append_entry(&new_entry).map_err(|err| CliError::StorageError(err))?;
                 Ok(DispatchResult::AddResult)
             }
             Command::List => {
                 storage::list_entries()
-                    .map_err(|_| CliError::FailedDispatch)?
+                    .map_err(|err| CliError::StorageError(err))?
                     .iter()
                     // TODO: Investigate options for more dynamic write outputs?
                     .for_each(|item| println!("{item}"));
@@ -168,7 +214,9 @@ impl Command {
 fn parse(input: &mut impl Iterator<Item = OsString>) -> Result<Command, CliError> {
     let command = input.next().ok_or(CliError::MissingCommand)?;
 
-    let parsed_command = command.into_string().map_err(|_| CliError::FailedParse)?;
+    let parsed_command = command
+        .into_string()
+        .map_err(|err| CliError::StringConversionFailure(err))?;
     match parsed_command.as_str() {
         "add" => Ok(Command::Add {
             args: AddArgs::parse(input.collect())?,
