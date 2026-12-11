@@ -75,7 +75,6 @@ impl TryFrom<String> for Entry {
             return Err(EntryError::MissingTimestamp);
         }
 
-        // TODO: Update to the proper error
         let tags = split_value.next().ok_or(EntryError::MissingTag)?;
 
         let description = split_value.next().ok_or(EntryError::MissingDescription)?;
