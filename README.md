@@ -26,7 +26,7 @@ The only prerequisite to run the project is the common tool chain for [Rust](htt
 ## Future Considerations
 
 - Look at handling single file operations when a multiple applications can interact with the same file
-- Creating a multi-create repository for different aspects to increase the flexibility of the individual components
+- Creating a multi-crate repository for different aspects to increase the flexibility of the individual components
 - Introduce crates to help improve some of the data presentation, notably related to the timestamps
 
 ## AI (LLM) Disclosure
