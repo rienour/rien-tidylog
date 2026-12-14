@@ -100,7 +100,7 @@ impl AddArgsBuilder {
         }
     }
 
-    /// Attempts to set the description to a nwe value with the provided input
+    /// Attempts to set the description to a new value with the provided input
     ///
     /// # Errors
     /// - When the description is invalid [`description::DescriptionError`]
