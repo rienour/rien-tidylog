@@ -1,11 +1,11 @@
-mod cli;
+mod commands;
 mod models;
 mod storage;
 
 fn main() {
-    match cli::process_cli_request() {
-        Ok(cli::DispatchResult::AddResult) => println!("Added successfully"),
-        Ok(cli::DispatchResult::ListResult) => println!("Listed successfully"),
+    match commands::cli::process_cli_request() {
+        Ok(commands::dispatch::DispatchResult::AddResult) => println!("Added successfully"),
+        Ok(commands::dispatch::DispatchResult::ListResult) => println!("Listed successfully"),
         Err(err) => eprintln!("{err}"),
     }
 }
