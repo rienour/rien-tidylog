@@ -160,7 +160,6 @@ pub fn append_entry(entry: &entry::NewEntry) -> Result<(), StorageError> {
 /// # Errors
 ///
 /// - File related errors for opening are wrapped in [`StorageError::FileError`]
-/// - File Read related errors are wrapped in [`StorageError::FileReadError`]
 /// - Reading an empty log file returns a [`StorageError::EmptyFile`]
 /// - Unable to parse one of the lines in the file returns a [`StorageError::ParseLineError`] (empty
 /// line, failure to meet invariant logic)
