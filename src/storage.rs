@@ -199,3 +199,34 @@ pub fn list_entries() -> Result<Vec<entry::Entry>, StorageError> {
         })
         .collect::<Result<Vec<entry::Entry>, _>>()?)
 }
+
+/// Attempts to find an try in the log based on the given id.
+///
+/// The log file will attempt to be opened and read. On a successful open the contents will be read
+/// to find the
+pub fn show_entry(entry_id: usize) -> Result<Option<entry::Entry>, StorageError> {
+    let file = File::open(LOG_FILE_NAME).map_err(StorageError::FileError)?;
+
+    let mut log_line_buffer = BufReader::new(file).lines();
+
+    let header = log_line_buffer
+        .next()
+        .ok_or(StorageError::EmptyFile)?
+        .map_err(StorageError::FileError)?;
+
+    if header != file_header_line() {
+        return Err(StorageError::VersionMismatch(header.to_string()));
+    }
+
+    Ok(Some(log_line_buffer.into_iter().enumerate().map(
+        |(idx, line)| {
+            line.map_err(|err| {
+                StorageError::ParseLineError(ParseLineError {
+                    line_number: idx + 1,
+                    context: err.to_string(),
+                })
+            })
+            .and_then(|item| entry::Entry::try_from(item))?
+        },
+    )))
+}

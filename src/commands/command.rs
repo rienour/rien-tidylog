@@ -1,11 +1,12 @@
 use crate::{
-    commands::{add::AddArgs, cli::CliError, dispatch::DispatchResult},
+    commands::{add::AddArgs, cli::CliError, dispatch::DispatchResult, show::ShowArgs},
     models::entry,
     storage,
 };
 
 pub enum Command {
     Add { args: AddArgs },
+    Show { args: ShowArgs },
     List,
 }
 
@@ -26,6 +27,9 @@ impl Command {
                     .for_each(|item| println!("{item}"));
 
                 Ok(DispatchResult::ListResult)
+            }
+            Command::Show { args } => {
+                todo!()
             }
         }
     }
