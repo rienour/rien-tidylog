@@ -38,7 +38,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    pub fn id(self) -> u32 {
+    pub fn id(&self) -> u32 {
         self.id
     }
 }
