@@ -1,7 +1,9 @@
 use std::{env, error::Error, ffi::OsString, fmt::Display};
 
 use crate::{
-    commands::{add::AddArgs, command::Command, dispatch::DispatchResult, parse::Parse},
+    commands::{
+        add::AddArgs, command::Command, dispatch::DispatchResult, parse::Parse, show::ShowArgs,
+    },
     models::{description, tag},
     storage,
 };
@@ -84,6 +86,9 @@ fn parse(input: &mut impl Iterator<Item = OsString>) -> Result<Command, CliError
             args: AddArgs::parse(input.collect())?,
         }),
         "list" => Ok(Command::List),
+        "show" => Ok(Command::Show {
+            args: ShowArgs::parse(input.collect())?,
+        }),
         input => Err(CliError::InvalidCommand(input.to_string())),
     }
 }
