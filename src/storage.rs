@@ -2,7 +2,7 @@ use std::{
     error::Error,
     fmt::Display,
     fs::{File, OpenOptions},
-    io::{BufRead, BufReader, ErrorKind, Write},
+    io::{self, BufRead, BufReader, ErrorKind, Write},
 };
 
 use crate::{
@@ -63,6 +63,34 @@ impl Display for StorageError {
             }
         }
     }
+}
+
+/// Takes an enumerable tuple and attempts to convert the information to an entry.
+///
+/// The item will attempt to be processed into an Entry. The item will be a processed result that
+/// can mean there is or isn't a string available to process, which will then be attempted to
+/// process from the String to a validated entry.
+///
+/// # Errors
+/// - [`crate::storage::StorageError::ParseLineError`] when the item cannot be read or the item
+/// cannot be converted to an entry.
+fn enumerable_to_entry(item: (usize, io::Result<String>)) -> Result<entry::Entry, StorageError> {
+    let line_number = item.0 + 1;
+    item.1
+        .map_err(|err| {
+            StorageError::ParseLineError(ParseLineError {
+                line_number,
+                context: err.to_string(),
+            })
+        })
+        .and_then(|test| {
+            entry::Entry::try_from(test).map_err(|err| {
+                StorageError::ParseLineError(ParseLineError {
+                    line_number,
+                    context: err.to_string(),
+                })
+            })
+        })
 }
 
 /// Handles checking what the next entry should be in the storage file
@@ -181,22 +209,7 @@ pub fn list_entries() -> Result<Vec<entry::Entry>, StorageError> {
     Ok(log_line_buffer
         .into_iter()
         .enumerate()
-        .map(|(idx, item)| {
-            item.map_err(|err| {
-                StorageError::ParseLineError(ParseLineError {
-                    line_number: idx + 1,
-                    context: err.to_string(),
-                })
-            })
-            .and_then(|test| {
-                entry::Entry::try_from(test).map_err(|err| {
-                    StorageError::ParseLineError(ParseLineError {
-                        line_number: idx + 1,
-                        context: err.to_string(),
-                    })
-                })
-            })
-        })
+        .map(enumerable_to_entry)
         .collect::<Result<Vec<entry::Entry>, _>>()?)
 }
 
@@ -218,19 +231,8 @@ pub fn show_entry(entry_id: usize) -> Result<Option<entry::Entry>, StorageError>
         return Err(StorageError::VersionMismatch(header.to_string()));
     }
 
-    for (idx, line) in log_line_buffer.enumerate() {
-        let entry = entry::Entry::try_from(line.map_err(|err| {
-            StorageError::ParseLineError(ParseLineError {
-                line_number: idx + 1,
-                context: err.to_string(),
-            })
-        })?)
-        .map_err(|err| {
-            StorageError::ParseLineError(ParseLineError {
-                line_number: idx + 1,
-                context: err.to_string(),
-            })
-        })?;
+    for item in log_line_buffer.enumerate() {
+        let entry = enumerable_to_entry(item)?;
         if entry.id() == entry_id as u32 {
             return Ok(Some(entry));
         }
